@@ -2,7 +2,7 @@
 name: rex-task
 description: Create one development task from the current git repo as a worktree, and start claude (default) or grok in a Rex session named for that task. Use from the orchestration Rex session for requests such as reviewing a URL or carrying out a task plan (「レビューして」「計画を進めて」).
 argument-hint: "[--agent claude|grok] <request>"
-allowed-tools: Read, Glob, Grep, Bash(git rev-parse *), Bash(git worktree *), Bash(git fetch *), Bash(git status *), Bash(git symbolic-ref *), Bash(git remote *), Bash(git branch *), Bash(git show-ref *), Bash(mkdir *), Bash(gh repo view *), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh pr checks *), Bash(gh pr list *), Bash(gh pr status *), Bash(gh issue view *), Bash(gh issue list *), Bash(rex __internal *), Bash(rex whoami *), Bash(rex help *), Bash(rex --help*), Bash(rex ls *), Bash(rex session list *), Bash(rex session ls *), Bash(rex new *), Bash(rex capture *), Bash(rex send *), Bash(rex send-key *), Bash(rex block inspect *), Bash(rex block ls *)
+allowed-tools: Read, Glob, Grep, Bash(git rev-parse *), Bash(git worktree *), Bash(git fetch *), Bash(git status *), Bash(git symbolic-ref *), Bash(git remote *), Bash(git branch *), Bash(git show-ref *), Bash(mkdir *), Bash(gh repo view *), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh pr checks *), Bash(gh pr list *), Bash(gh pr status *), Bash(gh issue view *), Bash(gh issue list *), Bash(rex __internal *), Bash(rex whoami *), Bash(rex help *), Bash(rex --help*), Bash(rex ls *), Bash(rex session list *), Bash(rex session ls *), Bash(rex session inspect *), Bash(rex new *), Bash(rex capture *), Bash(rex send *), Bash(rex send-key *), Bash(rex block inspect *), Bash(rex block ls *)
 ---
 
 # rex-task
@@ -33,12 +33,14 @@ This skill only decides what to create:
 - Stay in the current Rex session. That session is the orchestration session. Do not launch the worker there, do not rename it, and do not move the user's client (`session.select`, `rex focus`, or anything else that changes which session is on screen).
 - The worker's session label is `<repo>-<slug>`, with `<repo>` lowercased and any character outside `[a-z0-9]` turned into a single `-`. `agent-skills` and `review-pr-123` become `agent-skills-review-pr-123`. Trim a label longer than 64 characters from the end. Create that session only when no existing label matches it, ignoring case. If one matches, stop and report it. If more than one matches, stop.
 - Name that session and its first window with that label.
-- Target the worker by the session id returned at creation. Inside a pane, Rex scopes block lookups to `REX_SESSION`; every later `rex` command for the worker names that session id. `rex send` and `rex send-key` go only to the block this run created.
+- Rex does not set `REX_SESSION` unless that variable was explicitly configured. Do not treat it as the current session, and do not stop because it is unset.
+- The current session is the one that owns `REX_BLOCK`. Resolve its session id with the installed `rex` skill (`rex block inspect` or `rex session inspect` on that block). That id is the orchestration session. If `REX_BLOCK` is unset, stop and say this skill runs inside a Rex pane.
+- Pass `-s <session id>` on every `rex` command that must hit one session. The worker's id is the one returned when its session is created, and it is different from the orchestration session id. `rex send` and `rex send-key` go only to the block this run created.
 
 ## Instructions
 
-1. **Require Rex and a git repo.**
-   - `REX_SESSION` must be set. If it is not, stop and say this skill runs from the orchestration Rex session.
+1. **Require a Rex pane and a git repo.**
+   - `REX_BLOCK` must be set. Resolve the orchestration session id from that block, as the Rex section says. An unset `REX_SESSION` is normal.
    - The current directory must belong to a git worktree (`git rev-parse --show-toplevel`). If it does not, stop. Do not clone a repository.
    - A dirty current worktree is fine. Do not commit, stash, or switch it.
 
