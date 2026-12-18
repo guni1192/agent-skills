@@ -81,8 +81,9 @@ This skill only decides what to create:
 
 6. **Start the worker in its Rex session.**
    - Command, with the worktree as the working directory. Do not use headless or print mode (`claude -p`, `grok -p`); the user must be able to open the session and type.
-     - `claude`: `claude --dangerously-skip-permissions`
-     - `grok`: `grok --always-approve`
+     - `claude`: `claude --permission-mode auto`
+     - `grok`: `grok --permission-mode auto`
+   - Auto mode is the only unattended permission mode. Do not pass `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `--always-approve`, or `--yolo`.
    - Create a session labeled `<slug>` whose first window is labeled `<slug>`, running that command in the worktree, and keep the pane open if the command exits. Do not focus it and do not switch the client to it.
    - Read the session id and block id from the creation result. Remember them for the send.
    - If creation fails, leave the worktree in place, report the path and the Rex error, and stop. Do not remove the worktree automatically.
@@ -90,7 +91,7 @@ This skill only decides what to create:
 7. **Submit the task once the worker can take input.**
    - Using the `rex` skill, watch the new pane until its input is ready.
    - If the screen is a trust prompt and it names this worktree path, accept trust for that directory only.
-   - If the screen is any other dialog (sign-in, a broader permission, "always allow", a mode switch), stop and describe it. Do not answer it and do not type the prompt over it.
+   - If a dialog only asks to enable auto mode, accept it. If it offers bypass permissions, dangerously skip permissions, always-approve, or any broader grant, leave it and tell the user. Do the same for sign-in and any other dialog. Do not type the prompt over a dialog.
    - Submit one prompt, as a single paste-and-enter. Do not pass the prompt on the agent command line.
      ```text
      Work only in this worktree (<path>, branch <slug>).
@@ -108,6 +109,6 @@ This skill only decides what to create:
 ## Important notes
 
 - One invocation creates one task. Parallel tasks are separate invocations, each with its own slug, worktree, and session.
-- The worker has the user's credentials and the permission bypass above. The prompt is only the user's request plus the worktree line (and the review line when it is a review). Do not add extra process instructions.
+- The worker starts in auto mode and keeps the user's credentials. The prompt is only the user's request plus the worktree line (and the review line when it is a review). Do not add extra process instructions.
 - Never push, merge, or delete a worktree from this skill.
 - Rex command syntax belongs to the installed `rex` skill. If a flag in a command you were about to run disagrees with `rex __internal skill` or `rex <command> --help`, follow the installed guide.
