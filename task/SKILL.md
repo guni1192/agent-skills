@@ -2,14 +2,14 @@
 name: task
 description: Create one development task from the current git repo as a worktree, and start claude (default) or grok in a Rex session named for that task. Use from the orchestration Rex session for requests such as reviewing a URL or carrying out a task plan (「レビューして」「計画を進めて」).
 argument-hint: "[--agent claude|grok] <request>"
-allowed-tools: Read, Glob, Grep, Bash(git rev-parse *), Bash(git worktree *), Bash(git fetch *), Bash(git status *), Bash(git symbolic-ref *), Bash(git remote *), Bash(git branch *), Bash(git show-ref *), Bash(mkdir *), Bash(gh repo view *), Bash(gh pr view *), Bash(gh issue view *), Bash(*plan.sh *), Bash(rex __internal *), Bash(rex whoami *), Bash(rex help *), Bash(rex --help*), Bash(rex ls *), Bash(rex session list *), Bash(rex session ls *), Bash(rex new *), Bash(rex capture *), Bash(rex send *), Bash(rex send-key *), Bash(rex block inspect *), Bash(rex block ls *)
+allowed-tools: Read, Glob, Grep, Bash(git rev-parse *), Bash(git worktree *), Bash(git fetch *), Bash(git status *), Bash(git symbolic-ref *), Bash(git remote *), Bash(git branch *), Bash(git show-ref *), Bash(mkdir *), Bash(gh repo view *), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh pr checks *), Bash(gh pr list *), Bash(gh pr status *), Bash(gh issue view *), Bash(gh issue list *), Bash(rex __internal *), Bash(rex whoami *), Bash(rex help *), Bash(rex --help*), Bash(rex ls *), Bash(rex session list *), Bash(rex session ls *), Bash(rex new *), Bash(rex capture *), Bash(rex send *), Bash(rex send-key *), Bash(rex block inspect *), Bash(rex block ls *)
 ---
 
 # task
 
 Create one development task and hand it to a worker agent. The worker gets its own git worktree and its own Rex session. This skill stops once the worker has the prompt. It does not wait for the work, review the result, merge, or close the session.
 
-`plan.sh` in this skill's directory makes the mechanical decisions. Run that script. Do not reimplement its URL, branch, or session-label rules.
+Read-only `gh` commands are allowed: `repo view`, `pr view`, `pr diff`, `pr checks`, `pr list`, `pr status`, `issue view`, and `issue list`. Do not run a `gh` command that creates, edits, comments, merges, closes, or submits a review.
 
 ## When to use
 
@@ -31,7 +31,7 @@ The `rex` skill from `rex skill setup` is installed. Before the first `rex` comm
 This skill only decides what to create:
 
 - Stay in the current Rex session. That session is the orchestration session. Do not launch the worker there, do not rename it, and do not move the user's client (`session.select`, `rex focus`, or anything else that changes which session is on screen).
-- The worker's session label comes from `plan.sh session-label`. Create that session only when no existing label matches it, ignoring case. If one matches, stop and report it. If more than one matches, stop.
+- The worker's session label is `<repo>-<slug>`, with `<repo>` lowercased and any character outside `[a-z0-9]` turned into a single `-`. `agent-skills` and `review-pr-123` become `agent-skills-review-pr-123`. Trim a label longer than 64 characters from the end. Create that session only when no existing label matches it, ignoring case. If one matches, stop and report it. If more than one matches, stop.
 - Name that session and its first window with that label.
 - Target the worker by the session id returned at creation. Inside a pane, Rex scopes block lookups to `REX_SESSION`; every later `rex` command for the worker names that session id. `rex send` and `rex send-key` go only to the block this run created.
 
@@ -42,15 +42,15 @@ This skill only decides what to create:
    - The current directory must belong to a git worktree (`git rev-parse --show-toplevel`). If it does not, stop. Do not clone a repository.
    - A dirty current worktree is fine. Do not commit, stash, or switch it.
 
-2. **Resolve the repository the worktree comes from.**
+2. **Resolve the repository and the start point.**
    - The new worktree is always another checkout of the repository that contains the current directory, even when the current directory is already a linked worktree.
    - The main checkout is the first path in `git worktree list`. `<repo>` is the basename of that path. Place the new worktree next to the main checkout, not next to the current linked worktree and not inside either checkout.
    - If `git rev-parse --is-bare-repository` is `true`, stop.
-   - For every `github.com` URL in the request, including `www.github.com`, run `plan.sh same-repo` with that URL and the `nameWithOwner` string from `gh repo view --json nameWithOwner`. Comparison is case-insensitive. A `git@github.com:...` or HTTPS remote is also a valid second argument.
-   - If `gh` cannot identify the current repo, use `plan.sh same-repo` with the URL and `git remote get-url origin` instead.
-   - If any GitHub URL names a different repository, stop, and tell the user to run `/task` from that repo's checkout. Do not clone.
-   - A URL `plan.sh github-repo` rejects is only part of the prompt. If there is no GitHub URL, skip this check.
-   - If `plan.sh pr-number` succeeds on a URL for this repository, remember that pull request number. The start point is that pull request's head for a review and for carrying out a plan. Otherwise the start point is the default branch. When several pull URLs exist, use the first.
+   - Identify this repository with `gh repo view --json nameWithOwner -q .nameWithOwner`. If that fails and the request contains an `https://github.com/<owner>/<repo>/...` URL, stop. A URL that is not that HTTPS shape is only part of the prompt.
+   - An `https://github.com/<owner>/<repo>/...` URL must name this repository. Compare `<owner>/<repo>` with `nameWithOwner`, ignoring case. If it names a different repository, stop, and tell the user to run `/task` from that repo's checkout. Do not clone.
+   - `https://github.com/<owner>/<repo>/pull/<n>` in this repository: the start point is that pull request's head, for a review and for carrying out a plan. Read the title with `gh pr view <n> --json title`. When several pull URLs exist, use the first.
+   - `https://github.com/<owner>/<repo>/issues/<n>` with any other start point: the start point is the default branch. Read the title with `gh issue view <n> --json title`.
+   - No pull URL: the start point is the default branch.
 
 3. **Name the task with one ascii slug.**
    - Lowercase kebab-case: `[a-z0-9-]`, no slashes, collapsed dashes, trimmed, at most 48 characters.
@@ -58,9 +58,8 @@ This skill only decides what to create:
      - A review (`review`, `レビュー`) of pull request N: `review-pr-N`
      - Carrying out a plan (`計画`, `plan`, `実装`, `implement`) for issue N: `plan-issue-N`
      - Otherwise: a short intent word plus the PR or issue number when the URL has one, or two or three words from the request when it does not
-   - When one `gh pr view` or `gh issue view` call returns a title, append up to two kebab-case words from that title (`review-pr-123-login-redirect`). Keep the 48 character limit after appending. If the call fails, keep the slug without the title and continue.
-   - The slug is the worktree directory name and the branch name.
-   - The Rex session label and window label are the output of `plan.sh session-label <repo> <slug>`. Use that string as printed.
+   - When the title from `gh` is available, append up to two kebab-case words from it (`review-pr-123-login-redirect`). Keep the 48 character limit after appending. If the call fails, keep the slug without the title and continue.
+   - The slug is the worktree directory name and the branch name. The Rex session label and window label are `<repo>-<slug>` from the Rex section.
 
 4. **Decide whether to create or reuse.**
    - List Rex sessions with the installed `rex` skill (`rex ls` or `rex session list`). If a label matches the session label ignoring case, stop and report that session. Do not add a suffix and do not reuse it.
@@ -70,13 +69,13 @@ This skill only decides what to create:
 
 5. **Create the worktree when it does not already exist.**
    - Worktree path: `<parent-of-main-checkout>/<repo>.worktrees/<slug>`. Create the `<repo>.worktrees` directory if it is missing. Do not put the worktree inside a checkout.
-   - Read the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD`. Pass that value to `plan.sh branch-name`. If `origin/HEAD` is unset, take the `HEAD branch` name from `git remote show origin` and pass that to `plan.sh branch-name` instead.
-   - `<branch>` is only what `plan.sh branch-name` prints. It is a single segment such as `main`. For a default-branch start point, fetch and start from these exact forms. The `main` lines are the shape for a repository whose default branch is `main`:
+   - Read the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD`. That prints a remote-tracking name such as `origin/main`. `<branch>` is the part after the first slash: `main`. If `origin/HEAD` is unset, `<branch>` is the `HEAD branch` name from `git remote show origin`, already a single segment.
+   - `<branch>` is one segment. For a default-branch start point, fetch that segment and start at `origin/<branch>`. When the default branch is `main`:
      ```bash
      git fetch origin main
      git worktree add -b "<slug>" "<path>" origin/main
      ```
-     When the script prints a name other than `main`, use that name in both places: `git fetch origin <branch>` and `origin/<branch>`. Do not put `origin/` in front of a value that already contains a slash.
+     Do not fetch `origin/main` as a remote branch name, and do not start at `origin/origin/main`.
    - When the start point is a pull request, run these commands instead of the default-branch fetch and `git worktree add`. Fetch that head into a remote-tracking ref and branch from the ref. Do not use `FETCH_HEAD`.
      ```bash
      git fetch origin "+refs/pull/<n>/head:refs/remotes/origin/pull/<n>/head"
