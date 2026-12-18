@@ -1,11 +1,11 @@
 ---
-name: task
+name: rex-task
 description: Create one development task from the current git repo as a worktree, and start claude (default) or grok in a Rex session named for that task. Use from the orchestration Rex session for requests such as reviewing a URL or carrying out a task plan (「レビューして」「計画を進めて」).
 argument-hint: "[--agent claude|grok] <request>"
 allowed-tools: Read, Glob, Grep, Bash(git rev-parse *), Bash(git worktree *), Bash(git fetch *), Bash(git status *), Bash(git symbolic-ref *), Bash(git remote *), Bash(git branch *), Bash(git show-ref *), Bash(mkdir *), Bash(gh repo view *), Bash(gh pr view *), Bash(gh pr diff *), Bash(gh pr checks *), Bash(gh pr list *), Bash(gh pr status *), Bash(gh issue view *), Bash(gh issue list *), Bash(rex __internal *), Bash(rex whoami *), Bash(rex help *), Bash(rex --help*), Bash(rex ls *), Bash(rex session list *), Bash(rex session ls *), Bash(rex new *), Bash(rex capture *), Bash(rex send *), Bash(rex send-key *), Bash(rex block inspect *), Bash(rex block ls *)
 ---
 
-# task
+# rex-task
 
 Create one development task and hand it to a worker agent. The worker gets its own git worktree and its own Rex session. This skill stops once the worker has the prompt. It does not wait for the work, review the result, merge, or close the session.
 
@@ -17,7 +17,7 @@ Read-only `gh` commands are allowed: `repo view`, `pr view`, `pr diff`, `pr chec
 - A URL plus a request, for example:
   - `https://github.com/org/repo/pull/123 これをレビューしてほしい`
   - `--agent grok https://github.com/org/repo/issues/45 このタスクの計画を進めてほしい`
-- The user runs `/task`
+- The user runs `/rex-task`
 
 ## Arguments
 
@@ -47,7 +47,7 @@ This skill only decides what to create:
    - The main checkout is the first path in `git worktree list`. `<repo>` is the basename of that path. Place the new worktree next to the main checkout, not next to the current linked worktree and not inside either checkout.
    - If `git rev-parse --is-bare-repository` is `true`, stop.
    - Identify this repository with `gh repo view --json nameWithOwner -q .nameWithOwner`. If that fails and the request contains an `https://github.com/<owner>/<repo>/...` URL, stop. A URL that is not that HTTPS shape is only part of the prompt.
-   - An `https://github.com/<owner>/<repo>/...` URL must name this repository. Compare `<owner>/<repo>` with `nameWithOwner`, ignoring case. If it names a different repository, stop, and tell the user to run `/task` from that repo's checkout. Do not clone.
+   - An `https://github.com/<owner>/<repo>/...` URL must name this repository. Compare `<owner>/<repo>` with `nameWithOwner`, ignoring case. If it names a different repository, stop, and tell the user to run `/rex-task` from that repo's checkout. Do not clone.
    - `https://github.com/<owner>/<repo>/pull/<n>` in this repository: the start point is that pull request's head, for a review and for carrying out a plan. Read the title with `gh pr view <n> --json title`. When several pull URLs exist, use the first.
    - `https://github.com/<owner>/<repo>/issues/<n>` with any other start point: the start point is the default branch. Read the title with `gh issue view <n> --json title`.
    - No pull URL: the start point is the default branch.
